@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Search } from "lucide-react"
-import type { Category, Product } from "@/lib/services/product"
+import type { Category, ProductWithTins } from "@/lib/services/product"
 import { ProductListItem } from "@/components/public-menu/product-list-item"
 import { cn } from "@/lib/utils"
 
@@ -13,7 +13,7 @@ export function MenuContent({
   products,
 }: {
   categories: Category[]
-  products: Product[]
+  products: ProductWithTins[]
 }) {
   const [tab, setTab] = useState(ALL_TAB)
   const [search, setSearch] = useState("")
@@ -47,7 +47,7 @@ export function MenuContent({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Pesquisar..."
-            className="border-input bg-card placeholder:text-muted-foreground w-full rounded-full border py-2.5 pr-4 pl-9 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="border-input bg-card placeholder:text-muted-foreground focus-visible:ring-ring/50 w-full rounded-full border py-2.5 pr-4 pl-9 text-sm outline-none focus-visible:ring-3"
           />
         </div>
       </div>

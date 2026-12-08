@@ -7,8 +7,10 @@ import {
   duplicateProductAction,
   deleteProductAction,
 } from "@/app/(admin)/produtos/actions"
-import type { Category, Product } from "@/lib/services/product"
+import type { Category, ProductWithTins } from "@/lib/services/product"
+import { isTinProduct } from "@/lib/tin"
 import { formatBRL } from "@/lib/utils/money"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -25,11 +27,47 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 
+function TinColorStock({ colors }: { colors: ProductWithTins["tin_colors"] }) {
+  if (colors.length === 0) {
+    return (
+      <p className="text-destructive mt-0.5 text-xs">
+        Nenhuma cor cadastrada — a lata não aparece no cardápio.
+      </p>
+    )
+  }
+  return (
+    <div className="mt-1 flex flex-wrap gap-1.5">
+      {colors.map((color) => (
+        <span
+          key={color.id}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs",
+            !color.active && "line-through opacity-50",
+          )}
+        >
+          <span
+            className="size-2.5 rounded-full border"
+            style={{ backgroundColor: color.hex }}
+          />
+          {color.name}
+          {color.stock_quantity === null ? null : color.stock_quantity === 0 ? (
+            <span className="text-destructive font-medium">· esgotada</span>
+          ) : (
+            <span className="text-muted-foreground">
+              · {color.stock_quantity}
+            </span>
+          )}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function ProductRow({
   product,
   categories,
 }: {
-  product: Product
+  product: ProductWithTins
   categories: Category[]
 }) {
   const [isTogglePending, startToggleTransition] = useTransition()
@@ -49,6 +87,15 @@ function ProductRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{product.name}</span>
             {product.featured ? <Badge>Destaque</Badge> : null}
+            {isTinProduct(product) ? (
+              <Badge variant="outline">
+                Lata · {product.tin_flavor_count}{" "}
+                {product.tin_flavor_count === 1 ? "sabor" : "sabores"}
+              </Badge>
+            ) : null}
+            {product.available_in_tin ? (
+              <Badge variant="outline">Vai na lata</Badge>
+            ) : null}
             {product.stock_control_enabled ? (
               (product.stock_quantity ?? 0) > 0 ? (
                 <Badge variant="secondary">
@@ -59,6 +106,9 @@ function ProductRow({
               )
             ) : null}
           </div>
+          {isTinProduct(product) ? (
+            <TinColorStock colors={product.tin_colors} />
+          ) : null}
           <div className="text-muted-foreground text-sm">
             {product.promo_price_cents ? (
               <>
@@ -129,14 +179,14 @@ function ProductRow({
               <AlertDialogTitle>Excluir {product.name}?</AlertDialogTitle>
               <AlertDialogDescription>
                 Essa ação não pode ser desfeita. O produto some do cardápio
-                público imediatamente. Pedidos antigos que já incluíam esse
-                item continuam intactos.
+                público imediatamente. Pedidos antigos que já incluíam esse item
+                continuam intactos.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                className="bg-destructive text-white hover:bg-destructive/90"
+                className="bg-destructive hover:bg-destructive/90 text-white"
                 onClick={() =>
                   startDeleteTransition(() => deleteProductAction(product.id))
                 }
@@ -155,7 +205,7 @@ export function ProductTable({
   products,
   categories,
 }: {
-  products: Product[]
+  products: ProductWithTins[]
   categories: Category[]
 }) {
   if (products.length === 0) {
@@ -167,8 +217,8 @@ export function ProductTable({
   }
 
   const categoryById = new Map(categories.map((c) => [c.id, c]))
-  const uncategorized: Product[] = []
-  const grouped = new Map<string, Product[]>()
+  const uncategorized: ProductWithTins[] = []
+  const grouped = new Map<string, ProductWithTins[]>()
 
   for (const product of products) {
     if (!product.category_id || !categoryById.has(product.category_id)) {

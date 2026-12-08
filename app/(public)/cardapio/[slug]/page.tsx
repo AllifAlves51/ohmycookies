@@ -7,7 +7,8 @@ import {
   getPublicStoreSettings,
   type Store,
 } from "@/lib/services/store"
-import { getCategories, getProducts } from "@/lib/services/product"
+import { getCategories, getProductsWithTins } from "@/lib/services/product"
+import { isTinProduct } from "@/lib/tin"
 import { getDeliveryZones } from "@/lib/services/delivery"
 import { isStoreOpenNow } from "@/lib/utils/opening-hours"
 import { StoreHeader } from "@/components/public-menu/store-header"
@@ -160,7 +161,7 @@ export default async function CardapioPage({
   ] = await Promise.all([
     getPublicStoreSettings(supabase, store.id),
     getCategories(supabase, store.id),
-    getProducts(supabase, store.id),
+    getProductsWithTins(supabase, store.id),
     getDeliveryZones(supabase, store.id),
   ])
 
@@ -170,7 +171,6 @@ export default async function CardapioPage({
     ? tema
     : resolveSeason(settings?.seasonal_theme)
   const activeProducts = (products ?? []).filter((p) => p.active)
-  const featuredProducts = activeProducts.filter((p) => p.featured)
   const catalog = Object.fromEntries(
     activeProducts.map((p) => [
       p.id,
@@ -178,12 +178,37 @@ export default async function CardapioPage({
         name: p.name,
         unitPriceCents: p.promo_price_cents ?? p.price_cents,
         max: p.stock_control_enabled ? (p.stock_quantity ?? 0) : null,
+        ...(isTinProduct(p)
+          ? {
+              tinColors: Object.fromEntries(
+                p.tin_colors
+                  .filter((c) => c.active)
+                  .map((c) => [c.id, c.stock_quantity]),
+              ),
+            }
+          : {}),
+        availableInTin: Boolean(p.available_in_tin),
       },
     ]),
   )
+  // Cookies that can go inside a tin. A sold-out cookie stays available as
+  // a tin flavor: its stock counts loose cookies, not tin dough.
+  const tinFlavors = activeProducts
+    .filter((p) => p.available_in_tin && !isTinProduct(p))
+    .map((p) => ({ productId: p.id, name: p.name, imageUrl: p.image_url }))
+  // A tin without flavors to pick can't be ordered.
+  const menuProducts = activeProducts.filter(
+    (p) =>
+      !isTinProduct(p) ||
+      (tinFlavors.length > 0 && p.tin_colors.some((c) => c.active)),
+  )
 
   return (
-    <CartProvider storeSlug={store.slug} catalog={catalog}>
+    <CartProvider
+      storeSlug={store.slug}
+      catalog={catalog}
+      tinFlavors={tinFlavors}
+    >
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -198,11 +223,11 @@ export default async function CardapioPage({
         <StoreHeader store={store} season={season} />
         <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col pb-24">
           <StoreInfoBlock store={store} settings={settings} isOpen={isOpen} />
-          <FeaturedCarousel products={featuredProducts} season={season} />
-          <MenuContent
-            categories={categories ?? []}
-            products={activeProducts}
+          <FeaturedCarousel
+            products={menuProducts.filter((p) => p.featured)}
+            season={season}
           />
+          <MenuContent categories={categories ?? []} products={menuProducts} />
           <CartBar
             openingHours={store.opening_hours}
             initiallyOpen={isOpen}

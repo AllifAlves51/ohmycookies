@@ -1,10 +1,24 @@
 import { z } from "zod"
 import { addressSchema } from "@/lib/validations/store"
 
+export const tinItemFieldsSchema = {
+  tinColorId: z.string().uuid().optional(),
+  tinFlavors: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().positive(),
+      }),
+    )
+    .max(12)
+    .optional(),
+}
+
 const checkoutItemSchema = z.object({
   productId: z.string().uuid(),
   quantity: z.number().int().positive(),
   notes: z.string().trim().max(280).optional(),
+  ...tinItemFieldsSchema,
 })
 
 export const checkoutSchema = z

@@ -8,6 +8,7 @@ import {
 } from "@/lib/services/order"
 import { formatAddress } from "@/lib/utils/address"
 import { formatBRL } from "@/lib/utils/money"
+import { formatTinFlavors, type StampedTinFlavor } from "@/lib/tin"
 import { STORE_TIME_ZONE } from "@/lib/utils/opening-hours"
 import { PrintControls } from "./print-controls"
 
@@ -22,6 +23,8 @@ type PrintItem = {
   unit_price_cents: number
   subtotal_cents: number
   notes: string | null
+  tin_color_name?: string | null
+  tin_flavors?: StampedTinFlavor[] | null
 }
 
 function formatDateTime(iso: string) {
@@ -62,7 +65,7 @@ export default async function PrintOrderPage({
       .maybeSingle<OrderWithCustomer & { notes: string | null }>(),
     supabase
       .from("order_items")
-      .select("product_name, quantity, unit_price_cents, subtotal_cents, notes")
+      .select("*")
       .eq("order_id", id)
       .order("created_at", { ascending: true })
       .returns<PrintItem[]>(),
@@ -137,6 +140,14 @@ export default async function PrintOrderPage({
               {item.quantity > 1 ? (
                 <p className="muted">
                   {item.quantity} × {formatBRL(item.unit_price_cents)}
+                </p>
+              ) : null}
+              {item.tin_color_name ? (
+                <p className="note">Lata: {item.tin_color_name}</p>
+              ) : null}
+              {item.tin_flavors?.length ? (
+                <p className="note">
+                  Sabores: {formatTinFlavors(item.tin_flavors)}
                 </p>
               ) : null}
               {item.notes ? <p className="note">Obs: {item.notes}</p> : null}

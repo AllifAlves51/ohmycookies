@@ -15,7 +15,7 @@ import { updateOrderStatusAction } from "@/app/(admin)/pedidos/actions"
 import { useOrderFeed } from "@/components/admin/use-order-feed"
 import { KanbanColumn } from "@/components/admin/orders/kanban-column"
 import { OrderDetailDialog } from "@/components/admin/orders/order-detail-dialog"
-import type { Product } from "@/lib/services/product"
+import type { ProductWithTins } from "@/lib/services/product"
 import type { DeliveryZone } from "@/lib/services/delivery"
 import { Input } from "@/components/ui/input"
 import {
@@ -85,7 +85,7 @@ export function KanbanBoard({
   storeSlug: string
   storeName: string
   templates: WhatsappTemplates
-  products: Product[]
+  products: ProductWithTins[]
   deliveryZones: DeliveryZone[]
   storeCity: string
   storeState: string

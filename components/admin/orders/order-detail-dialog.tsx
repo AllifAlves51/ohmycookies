@@ -37,7 +37,7 @@ import {
   buildStatusMessage,
   type WhatsappTemplates,
 } from "@/lib/whatsapp-templates"
-import type { Product } from "@/lib/services/product"
+import type { ProductWithTins } from "@/lib/services/product"
 import type { DeliveryZone } from "@/lib/services/delivery"
 import { EditOrderDialog } from "@/components/admin/orders/edit-order-dialog"
 import {
@@ -103,7 +103,7 @@ export function OrderDetailDialog({
   storeSlug: string
   storeName: string
   templates: WhatsappTemplates
-  products: Product[]
+  products: ProductWithTins[]
   deliveryZones: DeliveryZone[]
   storeCity: string
   storeState: string
@@ -390,6 +390,11 @@ export function OrderDetailDialog({
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate">{item.productName}</p>
+                      {item.tinDescription ? (
+                        <p className="text-muted-foreground text-xs">
+                          {item.tinDescription}
+                        </p>
+                      ) : null}
                       <p className="text-muted-foreground text-xs">
                         {item.quantity}x {formatBRL(item.unitPriceCents)}
                       </p>

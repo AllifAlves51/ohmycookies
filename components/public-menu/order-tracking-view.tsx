@@ -9,12 +9,11 @@ import {
 } from "@/lib/services/order"
 import { getOrderTrackingStatusAction } from "@/app/(public)/cardapio/[slug]/actions"
 import { formatBRL } from "@/lib/utils/money"
+import { describeTin } from "@/lib/tin"
 import { cn } from "@/lib/utils"
 
 const TRACKED_STATUSES = STATUS_COLUMNS.filter((column) =>
-  ["new", "preparing", "out_for_delivery", "completed"].includes(
-    column.status,
-  ),
+  ["new", "preparing", "out_for_delivery", "completed"].includes(column.status),
 )
 
 const POLL_INTERVAL_MS = 20_000
@@ -116,9 +115,7 @@ export function OrderTrackingView({
 
         {minutesLeft !== null && tracking.status !== "cancelled" ? (
           <div className="bg-secondary rounded-2xl p-4 text-center">
-            <p className="text-muted-foreground text-xs">
-              Previsão de entrega
-            </p>
+            <p className="text-muted-foreground text-xs">Previsão de entrega</p>
             <p className="text-primary text-lg font-semibold">
               {minutesLeft > 0 ? `~${minutesLeft} min` : "a qualquer momento"}
             </p>
@@ -126,15 +123,17 @@ export function OrderTrackingView({
         ) : null}
 
         <div className="space-y-2 border-t pt-4">
-          {items.map((item) => (
-            <div
-              key={item.product_name}
-              className="flex justify-between text-sm"
-            >
+          {items.map((item, index) => (
+            <div key={index} className="flex justify-between gap-3 text-sm">
               <span>
                 {item.quantity}x {item.product_name}
+                {item.tin_color_name ? (
+                  <span className="text-muted-foreground block text-xs">
+                    {describeTin(item.tin_color_name, item.tin_flavors)}
+                  </span>
+                ) : null}
               </span>
-              <span>{formatBRL(item.subtotal_cents)}</span>
+              <span className="shrink-0">{formatBRL(item.subtotal_cents)}</span>
             </div>
           ))}
           {tracking.fulfillment_type === "delivery" &&

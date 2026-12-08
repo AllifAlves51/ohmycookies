@@ -1,8 +1,10 @@
 import { z } from "zod"
+import { tinItemFieldsSchema } from "@/lib/validations/checkout"
 
 const manualOrderItemSchema = z.object({
   productId: z.string().uuid(),
   quantity: z.number().int().positive(),
+  ...tinItemFieldsSchema,
 })
 
 /** Looser than the checkout's addressSchema: on the phone the owner rarely

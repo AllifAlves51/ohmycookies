@@ -13,7 +13,8 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react"
-import type { Product } from "@/lib/services/product"
+import type { ProductWithTins } from "@/lib/services/product"
+import { isProductSoldOut } from "@/lib/tin"
 import type { SeasonId } from "@/lib/seasonal-themes"
 import { formatBRL } from "@/lib/utils/money"
 import { ProductDetailSheet } from "@/components/public-menu/product-detail-sheet"
@@ -31,7 +32,7 @@ export function FeaturedCarousel({
   products,
   season,
 }: {
-  products: Product[]
+  products: ProductWithTins[]
   season: SeasonId | null
 }) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -77,8 +78,7 @@ export function FeaturedCarousel({
         className="-mx-4 flex snap-x [scrollbar-width:none] gap-3 overflow-x-auto scroll-smooth px-4 pb-2 [&::-webkit-scrollbar]:hidden"
       >
         {products.map((product) => {
-          const outOfStock =
-            product.stock_control_enabled && (product.stock_quantity ?? 0) <= 0
+          const outOfStock = isProductSoldOut(product)
           return (
             <button
               key={product.id}

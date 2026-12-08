@@ -2,17 +2,27 @@
 
 import { useState } from "react"
 import { Minus, Plus } from "lucide-react"
-import type { Product } from "@/lib/services/product"
+import type { ProductWithTins } from "@/lib/services/product"
+import { isProductSoldOut, isTinProduct } from "@/lib/tin"
 import { useCart } from "@/components/public-menu/cart-context"
 import { formatBRL } from "@/lib/utils/money"
 import { ProductDetailSheet } from "@/components/public-menu/product-detail-sheet"
 
-export function ProductListItem({ product }: { product: Product }) {
+export function ProductListItem({ product }: { product: ProductWithTins }) {
   const { items, setQuantity } = useCart()
   const [open, setOpen] = useState(false)
-  const cartItem = items.find((i) => i.productId === product.id)
-  const outOfStock =
-    product.stock_control_enabled && (product.stock_quantity ?? 0) <= 0
+  const isTin = isTinProduct(product)
+  // A tin can sit in the cart as several lines (colors/flavors): its +
+  // always opens the sheet to build another one.
+  const cartItem = isTin
+    ? undefined
+    : items.find((i) => i.lineId === product.id)
+  const tinsInCart = isTin
+    ? items
+        .filter((i) => i.productId === product.id)
+        .reduce((sum, i) => sum + i.quantity, 0)
+    : 0
+  const outOfStock = isProductSoldOut(product)
 
   return (
     <>
@@ -71,7 +81,9 @@ export function ProductListItem({ product }: { product: Product }) {
               <button
                 type="button"
                 aria-label={`Diminuir ${product.name}`}
-                onClick={() => setQuantity(product.id, cartItem.quantity - 1)}
+                onClick={() =>
+                  setQuantity(cartItem.lineId, cartItem.quantity - 1)
+                }
                 className="flex size-5 items-center justify-center"
               >
                 <Minus className="size-3" />
@@ -82,7 +94,9 @@ export function ProductListItem({ product }: { product: Product }) {
               <button
                 type="button"
                 aria-label={`Aumentar ${product.name}`}
-                onClick={() => setQuantity(product.id, cartItem.quantity + 1)}
+                onClick={() =>
+                  setQuantity(cartItem.lineId, cartItem.quantity + 1)
+                }
                 className="flex size-5 items-center justify-center"
               >
                 <Plus className="size-3" />
@@ -91,12 +105,21 @@ export function ProductListItem({ product }: { product: Product }) {
           ) : (
             <span className="bg-primary absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full text-white shadow-sm">
               <Plus className="size-4" />
+              {tinsInCart > 0 ? (
+                <span className="bg-card text-foreground absolute -top-2 -left-2 flex size-5 items-center justify-center rounded-full border text-[0.65rem] font-semibold tabular-nums">
+                  {tinsInCart}
+                </span>
+              ) : null}
             </span>
           )}
         </div>
       </div>
 
-      <ProductDetailSheet product={product} open={open} onOpenChange={setOpen} />
+      <ProductDetailSheet
+        product={product}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </>
   )
 }

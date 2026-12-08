@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server"
 import { getStoreByOwnerId, getStoreSettings } from "@/lib/services/store"
 import { resolveTemplates } from "@/lib/whatsapp-templates"
 import { getOrders } from "@/lib/services/order"
-import { getProducts } from "@/lib/services/product"
+import { getProductsWithTins } from "@/lib/services/product"
 import { getDeliveryZones } from "@/lib/services/delivery"
 import { KanbanBoard } from "@/components/admin/orders/kanban-board"
 import { NewOrderDialog } from "@/components/admin/orders/new-order-dialog"
@@ -38,7 +38,7 @@ export default async function PedidosPage() {
     { data: settings },
   ] = await Promise.all([
     getOrders(supabase, store.id),
-    getProducts(supabase, store.id),
+    getProductsWithTins(supabase, store.id),
     getDeliveryZones(supabase, store.id),
     getStoreSettings(supabase, store.id),
   ])

@@ -10,6 +10,8 @@ export type WhatsappOrderItem = {
   quantity: number
   unitPriceCents: number
   notes?: string
+  /** e.g. the tin color and flavors. */
+  details?: string
 }
 
 export type WhatsappOrderSummary = {
@@ -38,6 +40,9 @@ export function buildOrderWhatsappMessage(order: WhatsappOrderSummary): string {
     lines.push(
       `${item.quantity}x ${item.name} — ${formatBRL(item.unitPriceCents * item.quantity)}`,
     )
+    if (item.details) {
+      lines.push(`   ${item.details}`)
+    }
     if (item.notes) {
       lines.push(`   _obs: ${item.notes}_`)
     }

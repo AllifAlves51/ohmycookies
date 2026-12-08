@@ -21,6 +21,27 @@ const moneyStringSchema = z
 
 export const NO_CATEGORY_VALUE = "none"
 
+export const tinColorInputSchema = z.object({
+  /** Existing product_tin_colors.id, or null for a color added now. */
+  id: z.string().uuid().nullable(),
+  name: z.string().trim().min(1, "Informe o nome de cada cor da lata"),
+  hex: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida"),
+  active: z.boolean(),
+  /** "" = sem controle de estoque. */
+  stock: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || (Number.isInteger(Number(v)) && Number(v) >= 0),
+      "Estoque da cor inválido",
+    ),
+})
+
+export type TinColorInput = z.infer<typeof tinColorInputSchema>
+
 export const productSchema = z
   .object({
     name: z.string().trim().min(2, "Informe o nome do produto"),
@@ -32,6 +53,25 @@ export const productSchema = z
     active: z.boolean(),
     stockControlEnabled: z.boolean(),
     stockQuantity: z.string().trim(),
+    isTin: z.boolean(),
+    tinFlavorCount: z.string().trim(),
+    tinColors: z.array(tinColorInputSchema),
+    availableInTin: z.boolean(),
+  })
+  .refine(
+    (data) => {
+      if (!data.isTin) return true
+      const count = Number(data.tinFlavorCount)
+      return Number.isInteger(count) && count >= 1 && count <= 12
+    },
+    {
+      message: "Informe quantos sabores vão na lata (de 1 a 12)",
+      path: ["tinFlavorCount"],
+    },
+  )
+  .refine((data) => !data.isTin || data.tinColors.length > 0, {
+    message: "Cadastre ao menos uma cor de lata",
+    path: ["tinColors"],
   })
   .refine(
     (data) => {

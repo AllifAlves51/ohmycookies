@@ -8,7 +8,12 @@ import {
   updateProductAction,
   type ProductActionState,
 } from "@/app/(admin)/produtos/actions"
-import type { Category, Product } from "@/lib/services/product"
+import type { Category, ProductWithTins } from "@/lib/services/product"
+import {
+  TinColorsEditor,
+  tinColorRowsFrom,
+  type TinColorRow,
+} from "@/components/admin/products/tin-colors-editor"
 import { compressFormImage, IMAGE_PRESETS } from "@/lib/utils/compress-image"
 import { centsToReais } from "@/lib/utils/money"
 import { NO_CATEGORY_VALUE } from "@/lib/validations/product"
@@ -50,7 +55,7 @@ export function ProductFormDialog({
   trigger,
 }: {
   mode: "create" | "edit"
-  product?: Product
+  product?: ProductWithTins
   categories: Category[]
   trigger: React.ReactNode
 }) {
@@ -66,6 +71,12 @@ export function ProductFormDialog({
   const [stockControlEnabled, setStockControlEnabled] = useState(
     product?.stock_control_enabled ?? false,
   )
+  const [isTin, setIsTin] = useState(
+    (product?.tin_flavor_count ?? null) !== null,
+  )
+  const [tinColors, setTinColors] = useState<TinColorRow[]>(() =>
+    tinColorRowsFrom(product?.tin_colors),
+  )
   const [handledSuccess, setHandledSuccess] = useState(state.success)
   const [imagePreview, setImagePreview] = useState<string | null>(
     product?.image_url ?? null,
@@ -75,6 +86,10 @@ export function ProductFormDialog({
   if (state.success && state.success !== handledSuccess) {
     setHandledSuccess(state.success)
     setOpen(false)
+    if (mode === "create") {
+      setIsTin(false)
+      setTinColors([])
+    }
   }
 
   return (
@@ -217,17 +232,71 @@ export function ProductFormDialog({
             />
           </div>
 
-          <div className="flex items-center gap-3">
-            <Switch
-              id="stockControlEnabled"
-              name="stockControlEnabled"
-              checked={stockControlEnabled}
-              onCheckedChange={setStockControlEnabled}
-            />
-            <Label htmlFor="stockControlEnabled">Controlar estoque</Label>
+          <div className="bg-muted/40 space-y-3 rounded-xl border p-3">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="isTin"
+                name="isTin"
+                checked={isTin}
+                onCheckedChange={setIsTin}
+              />
+              <Label htmlFor="isTin">É uma lata de cookies</Label>
+            </div>
+
+            {isTin ? (
+              <>
+                <p className="text-muted-foreground text-xs">
+                  O cliente escolhe a cor da lata e os sabores (entre os cookies
+                  marcados como &quot;pode ir na lata&quot;). O preço é o deste
+                  produto, qualquer que seja a combinação.
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="tinFlavorCount">
+                    Quantos sabores vão na lata?
+                  </Label>
+                  <Input
+                    id="tinFlavorCount"
+                    name="tinFlavorCount"
+                    type="number"
+                    min="1"
+                    max="12"
+                    step="1"
+                    className="w-24"
+                    defaultValue={product?.tin_flavor_count ?? 2}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Cores da lata e estoque</Label>
+                  <TinColorsEditor rows={tinColors} onChange={setTinColors} />
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="availableInTin"
+                  name="availableInTin"
+                  defaultChecked={product?.available_in_tin ?? false}
+                />
+                <Label htmlFor="availableInTin">
+                  Pode ir dentro das latas (como sabor)
+                </Label>
+              </div>
+            )}
           </div>
 
-          {stockControlEnabled ? (
+          {isTin ? null : (
+            <div className="flex items-center gap-3">
+              <Switch
+                id="stockControlEnabled"
+                name="stockControlEnabled"
+                checked={stockControlEnabled}
+                onCheckedChange={setStockControlEnabled}
+              />
+              <Label htmlFor="stockControlEnabled">Controlar estoque</Label>
+            </div>
+          )}
+
+          {!isTin && stockControlEnabled ? (
             <div className="space-y-2">
               <Label htmlFor="stockQuantity">Quantidade em estoque</Label>
               <Input

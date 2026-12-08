@@ -8,7 +8,14 @@ import {
   type OrderDetailItem,
 } from "@/app/(admin)/pedidos/actions"
 import type { OrderWithCustomer, PaymentPreference } from "@/lib/services/order"
-import type { Product } from "@/lib/services/product"
+import type { ProductWithTins } from "@/lib/services/product"
+import { describeTin, isTinProduct, type TinChoice } from "@/lib/tin"
+import {
+  EMPTY_TIN_SELECTION,
+  TinPicker,
+  tinChoiceFrom,
+  type TinSelection,
+} from "@/components/shared/tin-picker"
 import type { DeliveryZone } from "@/lib/services/delivery"
 import type { AddressInput } from "@/lib/validations/store"
 import { formatBRL } from "@/lib/utils/money"
@@ -32,6 +39,7 @@ import {
 } from "@/components/ui/dialog"
 
 type Row = {
+  key: string
   /** order_items.id for existing rows, null for products added here. */
   id: string | null
   /** null when the product was deleted after the order — the item can
@@ -40,6 +48,9 @@ type Row = {
   name: string
   unitPriceCents: number
   quantity: number
+  /** Set on tins added here. */
+  tin?: TinChoice
+  tinDescription: string
 }
 
 const PAYMENT_OPTIONS: [PaymentPreference, string][] = [
@@ -73,7 +84,7 @@ export function EditOrderDialog({
 }: {
   order: OrderWithCustomer
   items: OrderDetailItem[]
-  products: Product[]
+  products: ProductWithTins[]
   deliveryZones: DeliveryZone[]
   storeCity: string
   storeState: string
@@ -83,11 +94,13 @@ export function EditOrderDialog({
 }) {
   const [rows, setRows] = useState<Row[]>(() =>
     items.map((item) => ({
+      key: item.id,
       id: item.id,
       productId: item.productId,
       name: item.productName,
       unitPriceCents: item.unitPriceCents,
       quantity: item.quantity,
+      tinDescription: item.tinDescription,
     })),
   )
   const [payment, setPayment] = useState<PaymentPreference>(
@@ -100,6 +113,7 @@ export function EditOrderDialog({
       emptyAddress(storeCity || "Primavera do Leste", storeState || "MT"),
   )
   const [productToAdd, setProductToAdd] = useState("")
+  const [tinToAdd, setTinToAdd] = useState<TinSelection>(EMPTY_TIN_SELECTION)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, startSaving] = useTransition()
 
@@ -108,6 +122,19 @@ export function EditOrderDialog({
     (z) => z.active || z.id === order.delivery_zone_id,
   )
   const activeProducts = products.filter((p) => p.active)
+  const tinFlavors = activeProducts
+    .filter((p) => p.available_in_tin && !isTinProduct(p))
+    .map((p) => ({ productId: p.id, name: p.name, imageUrl: p.image_url }))
+  const selectedToAdd = activeProducts.find((p) => p.id === productToAdd)
+  const tinChoiceToAdd =
+    selectedToAdd && isTinProduct(selectedToAdd)
+      ? tinChoiceFrom(
+          tinToAdd,
+          selectedToAdd.tin_flavor_count ?? 0,
+          selectedToAdd.tin_colors,
+          tinFlavors,
+        )
+      : null
   const subtotal = rows.reduce(
     (sum, r) => sum + r.unitPriceCents * r.quantity,
     0,
@@ -120,10 +147,34 @@ export function EditOrderDialog({
   }
 
   function addProduct() {
-    const product = activeProducts.find((p) => p.id === productToAdd)
+    const product = selectedToAdd
     if (!product) return
+    if (isTinProduct(product)) {
+      if (!tinChoiceToAdd) return
+      setRows((prev) => [
+        ...prev,
+        {
+          key: crypto.randomUUID(),
+          id: null,
+          productId: product.id,
+          name: product.name,
+          unitPriceCents: product.promo_price_cents ?? product.price_cents,
+          quantity: 1,
+          tin: tinChoiceToAdd,
+          tinDescription: describeTin(
+            tinChoiceToAdd.colorName,
+            tinChoiceToAdd.flavors,
+          ),
+        },
+      ])
+      setProductToAdd("")
+      setTinToAdd(EMPTY_TIN_SELECTION)
+      return
+    }
     setRows((prev) => {
-      const existing = prev.findIndex((r) => r.productId === product.id)
+      const existing = prev.findIndex(
+        (r) => r.productId === product.id && !r.tinDescription,
+      )
       if (existing >= 0) {
         return prev.map((row, i) =>
           i === existing ? { ...row, quantity: row.quantity + 1 } : row,
@@ -132,11 +183,13 @@ export function EditOrderDialog({
       return [
         ...prev,
         {
+          key: crypto.randomUUID(),
           id: null,
           productId: product.id,
           name: product.name,
           unitPriceCents: product.promo_price_cents ?? product.price_cents,
           quantity: 1,
+          tinDescription: "",
         },
       ]
     })
@@ -169,6 +222,15 @@ export function EditOrderDialog({
           id: row.id,
           productId: row.productId,
           quantity: row.quantity,
+          ...(row.id === null && row.tin
+            ? {
+                tinColorId: row.tin.colorId,
+                tinFlavors: row.tin.flavors.map((f) => ({
+                  productId: f.productId,
+                  quantity: f.quantity,
+                })),
+              }
+            : {}),
         })),
         paymentMethod: payment,
         fulfillmentType: fulfillment,
@@ -206,11 +268,16 @@ export function EditOrderDialog({
             ) : null}
             {rows.map((row, index) => (
               <div
-                key={row.id ?? `new-${row.productId}`}
+                key={row.key}
                 className="flex items-center gap-2 rounded-lg border p-2 text-sm"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{row.name}</p>
+                  {row.tinDescription ? (
+                    <p className="text-muted-foreground text-xs">
+                      {row.tinDescription}
+                    </p>
+                  ) : null}
                   <p className="text-muted-foreground text-xs">
                     {formatBRL(row.unitPriceCents)} cada
                     {row.id === null ? " · novo" : ""}
@@ -261,7 +328,10 @@ export function EditOrderDialog({
             <div className="flex gap-2">
               <Select
                 value={productToAdd}
-                onValueChange={(value) => setProductToAdd(value ?? "")}
+                onValueChange={(value) => {
+                  setProductToAdd(value ?? "")
+                  setTinToAdd(EMPTY_TIN_SELECTION)
+                }}
                 items={activeProducts.map((p) => ({
                   value: p.id,
                   label: `${p.name} — ${formatBRL(p.promo_price_cents ?? p.price_cents)}`,
@@ -283,12 +353,29 @@ export function EditOrderDialog({
                 type="button"
                 variant="outline"
                 onClick={addProduct}
-                disabled={!productToAdd}
+                disabled={
+                  !productToAdd ||
+                  (selectedToAdd !== undefined &&
+                    isTinProduct(selectedToAdd) &&
+                    !tinChoiceToAdd)
+                }
               >
                 <Plus />
                 Adicionar
               </Button>
             </div>
+            {selectedToAdd && isTinProduct(selectedToAdd) ? (
+              <div className="rounded-lg border p-3">
+                <TinPicker
+                  compact
+                  flavorCount={selectedToAdd.tin_flavor_count ?? 0}
+                  colors={selectedToAdd.tin_colors}
+                  flavors={tinFlavors}
+                  value={tinToAdd}
+                  onChange={setTinToAdd}
+                />
+              </div>
+            ) : null}
           </fieldset>
 
           <fieldset className="space-y-2">

@@ -16,8 +16,16 @@ import {
   estimateManualDeliveryAction,
   lookupCustomerAction,
 } from "@/app/(admin)/pedidos/actions"
-import type { Product } from "@/lib/services/product"
+import type { ProductWithTins } from "@/lib/services/product"
+import { isTinProduct } from "@/lib/tin"
+import {
+  EMPTY_TIN_SELECTION,
+  TinPicker,
+  tinChoiceFrom,
+  type TinSelection,
+} from "@/components/shared/tin-picker"
 import type { DeliveryZone } from "@/lib/services/delivery"
+import type { ManualOrderInput } from "@/lib/validations/manual-order"
 import type { AddressInput } from "@/lib/validations/store"
 import { formatBRL } from "@/lib/utils/money"
 import { Button } from "@/components/ui/button"
@@ -47,7 +55,7 @@ import {
   type DiscountValue,
 } from "@/components/admin/orders/discount-field"
 
-type ItemRow = { productId: string; quantity: number }
+type ItemRow = { productId: string; quantity: number; tin: TinSelection }
 type Payment = "cash" | "pix" | "card"
 
 function emptyAddress(defaults: { city: string; state: string }): AddressInput {
@@ -90,7 +98,7 @@ export function NewOrderDialog({
   storeCity,
   storeState,
 }: {
-  products: Product[]
+  products: ProductWithTins[]
   deliveryZones: DeliveryZone[]
   storeCity: string
   storeState: string
@@ -113,13 +121,16 @@ export function NewOrderDialog({
   )
   const [estimateNote, setEstimateNote] = useState<string | null>(null)
   const [items, setItems] = useState<ItemRow[]>([
-    { productId: "", quantity: 1 },
+    { productId: "", quantity: 1, tin: EMPTY_TIN_SELECTION },
   ])
   const [paymentMethod, setPaymentMethod] = useState<Payment>("pix")
   const [discount, setDiscount] = useState<DiscountValue>(NO_DISCOUNT)
   const [notes, setNotes] = useState("")
 
   const activeProducts = products.filter((p) => p.active)
+  const tinFlavors = activeProducts
+    .filter((p) => p.available_in_tin && !isTinProduct(p))
+    .map((p) => ({ productId: p.id, name: p.name, imageUrl: p.image_url }))
   const activeZones = deliveryZones.filter((z) => z.active)
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -159,7 +170,7 @@ export function NewOrderDialog({
     setDeliveryZoneId("")
     setAddress(emptyAddress(addressDefaults))
     setEstimateNote(null)
-    setItems([{ productId: "", quantity: 1 }])
+    setItems([{ productId: "", quantity: 1, tin: EMPTY_TIN_SELECTION }])
     setPaymentMethod("pix")
     setDiscount(NO_DISCOUNT)
     setNotes("")
@@ -211,10 +222,40 @@ export function NewOrderDialog({
     event.preventDefault()
     setError(null)
 
-    const validItems = items.filter((item) => item.productId)
-    if (validItems.length === 0) {
+    const filled = items.filter((item) => item.productId)
+    if (filled.length === 0) {
       setError("Adicione ao menos um item")
       return
+    }
+
+    const validItems: ManualOrderInput["items"] = []
+    for (const item of filled) {
+      const product = productById.get(item.productId)
+      if (!product || !isTinProduct(product)) {
+        validItems.push({ productId: item.productId, quantity: item.quantity })
+        continue
+      }
+      const choice = tinChoiceFrom(
+        item.tin,
+        product.tin_flavor_count ?? 0,
+        product.tin_colors,
+        tinFlavors,
+      )
+      if (!choice) {
+        setError(
+          `Escolha a cor e os ${product.tin_flavor_count} sabores de ${product.name}`,
+        )
+        return
+      }
+      validItems.push({
+        productId: item.productId,
+        quantity: item.quantity,
+        tinColorId: choice.colorId,
+        tinFlavors: choice.flavors.map((f) => ({
+          productId: f.productId,
+          quantity: f.quantity,
+        })),
+      })
     }
 
     const isDelivery = fulfillmentType === "delivery"
@@ -475,69 +516,95 @@ export function NewOrderDialog({
 
             <Section title="Itens">
               <div className="space-y-2">
-                {items.map((item, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <Select
-                      value={item.productId}
-                      onValueChange={(value) =>
-                        updateItem(index, { productId: value ?? "" })
-                      }
-                      items={activeProducts.map((product) => ({
-                        value: product.id,
-                        label: `${product.name} — ${formatBRL(product.promo_price_cents ?? product.price_cents)}`,
-                      }))}
-                    >
-                      <SelectTrigger className="min-w-0 flex-1">
-                        <SelectValue placeholder="Selecione um produto" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {activeProducts.map((product) => (
-                          <SelectItem key={product.id} value={product.id}>
-                            {product.name} —{" "}
-                            {formatBRL(
-                              product.promo_price_cents ?? product.price_cents,
-                            )}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      type="number"
-                      min="1"
-                      step="1"
-                      aria-label="Quantidade"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        updateItem(index, {
-                          quantity: Math.max(
-                            1,
-                            Math.floor(Number(e.target.value)) || 1,
-                          ),
-                        })
-                      }
-                      className="w-16 text-center tabular-nums"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Remover item"
-                      onClick={() =>
-                        setItems((prev) => prev.filter((_, i) => i !== index))
-                      }
-                      disabled={items.length === 1}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                ))}
+                {items.map((item, index) => {
+                  const product = productById.get(item.productId)
+                  return (
+                    <div key={index} className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value={item.productId}
+                          onValueChange={(value) =>
+                            updateItem(index, {
+                              productId: value ?? "",
+                              tin: EMPTY_TIN_SELECTION,
+                            })
+                          }
+                          items={activeProducts.map((product) => ({
+                            value: product.id,
+                            label: `${product.name} — ${formatBRL(product.promo_price_cents ?? product.price_cents)}`,
+                          }))}
+                        >
+                          <SelectTrigger className="min-w-0 flex-1">
+                            <SelectValue placeholder="Selecione um produto" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {activeProducts.map((product) => (
+                              <SelectItem key={product.id} value={product.id}>
+                                {product.name} —{" "}
+                                {formatBRL(
+                                  product.promo_price_cents ??
+                                    product.price_cents,
+                                )}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          type="number"
+                          min="1"
+                          step="1"
+                          aria-label="Quantidade"
+                          value={item.quantity}
+                          onChange={(e) =>
+                            updateItem(index, {
+                              quantity: Math.max(
+                                1,
+                                Math.floor(Number(e.target.value)) || 1,
+                              ),
+                            })
+                          }
+                          className="w-16 text-center tabular-nums"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remover item"
+                          onClick={() =>
+                            setItems((prev) =>
+                              prev.filter((_, i) => i !== index),
+                            )
+                          }
+                          disabled={items.length === 1}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                      {product && isTinProduct(product) ? (
+                        <div className="rounded-lg border p-3">
+                          <TinPicker
+                            compact
+                            flavorCount={product.tin_flavor_count ?? 0}
+                            colors={product.tin_colors}
+                            flavors={tinFlavors}
+                            value={item.tin}
+                            onChange={(tin) => updateItem(index, { tin })}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() =>
-                  setItems((prev) => [...prev, { productId: "", quantity: 1 }])
+                  setItems((prev) => [
+                    ...prev,
+                    { productId: "", quantity: 1, tin: EMPTY_TIN_SELECTION },
+                  ])
                 }
               >
                 <Plus />

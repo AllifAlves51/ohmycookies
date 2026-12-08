@@ -5,6 +5,7 @@ import { MapPin } from "lucide-react"
 import { useCart } from "@/components/public-menu/cart-context"
 import type { DeliveryZone } from "@/lib/services/delivery"
 import { formatBRL } from "@/lib/utils/money"
+import { describeTin } from "@/lib/tin"
 import { rememberOrder } from "@/lib/utils/order-history"
 import {
   clearCustomerProfile,
@@ -45,7 +46,7 @@ export function CheckoutForm({
   onBack: () => void
   onSuccess: (summary: WhatsappOrderSummary) => void
 }) {
-  const { items, subtotalCents, clear, removeItem } = useCart()
+  const { items, subtotalCents, clear, removeProduct } = useCart()
   // The form only mounts client-side (after opening the cart), so reading
   // storage in the initial state can't cause a hydration mismatch.
   const [saved] = useState(() => loadCustomerProfile(storeSlug))
@@ -210,6 +211,15 @@ export function CheckoutForm({
           productId: item.productId,
           quantity: item.quantity,
           notes: item.notes,
+          ...(item.tin
+            ? {
+                tinColorId: item.tin.colorId,
+                tinFlavors: item.tin.flavors.map((f) => ({
+                  productId: f.productId,
+                  quantity: f.quantity,
+                })),
+              }
+            : {}),
         })),
         paymentMethod,
         couponCode: appliedCoupon?.code,
@@ -218,7 +228,7 @@ export function CheckoutForm({
       if (result.error) {
         setError(result.error)
         for (const productId of result.unavailableProductIds ?? []) {
-          removeItem(productId)
+          removeProduct(productId)
         }
         return
       }
@@ -257,6 +267,9 @@ export function CheckoutForm({
           quantity: item.quantity,
           unitPriceCents: item.unitPriceCents,
           notes: item.notes,
+          details: item.tin
+            ? describeTin(item.tin.colorName, item.tin.flavors)
+            : undefined,
         })),
         subtotalCents,
         deliveryFeeCents,

@@ -14,6 +14,7 @@ import type { Store, StoreSettings } from "@/lib/services/store"
 import { getSiteUrl } from "@/lib/site"
 import { formatAddress } from "@/lib/utils/address"
 import { formatBRL } from "@/lib/utils/money"
+import { describeTin, type StampedTinFlavor } from "@/lib/tin"
 import { isStoreOpenNow } from "@/lib/utils/opening-hours"
 import {
   buildStatusMessage,
@@ -177,8 +178,9 @@ export async function notifyNewOrder(orderId: string) {
     if (ctx.settings.whatsapp_alerts_enabled && alertNumber) {
       const { data: items } = await admin
         .from("order_items")
-        .select("product_name, quantity, subtotal_cents, notes")
+        .select("*")
         .eq("order_id", order.id)
+        .order("created_at", { ascending: true })
 
       await sendText(
         instance,
@@ -198,6 +200,8 @@ function buildOwnerAlert(
     quantity: number
     subtotal_cents: number
     notes: string | null
+    tin_color_name?: string | null
+    tin_flavors?: StampedTinFlavor[] | null
   }[],
   panelUrl: string,
 ) {
@@ -221,6 +225,8 @@ function buildOwnerAlert(
     lines.push(
       `${item.quantity}x ${item.product_name} — ${formatBRL(item.subtotal_cents)}`,
     )
+    const tin = describeTin(item.tin_color_name, item.tin_flavors)
+    if (tin) lines.push(`   ${tin}`)
     if (item.notes) lines.push(`   _obs: ${item.notes}_`)
   }
   lines.push(

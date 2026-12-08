@@ -21,6 +21,7 @@ import { checkoutSchema, type CheckoutInput } from "@/lib/validations/checkout"
 import {
   checkOrderItems,
   itemsInsertErrorMessage,
+  tinInsertFields,
 } from "@/lib/services/order-items-check"
 
 export type CheckoutState = {
@@ -113,6 +114,7 @@ export async function submitOrderAction(
       product_id: item.productId,
       quantity: item.quantity,
       notes: item.notes || null,
+      ...tinInsertFields(item),
     })),
   )
 

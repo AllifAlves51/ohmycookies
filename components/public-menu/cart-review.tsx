@@ -3,6 +3,7 @@
 import { Clock, Trash2 } from "lucide-react"
 import { useCart } from "@/components/public-menu/cart-context"
 import { formatBRL } from "@/lib/utils/money"
+import { describeTin } from "@/lib/tin"
 import { Button } from "@/components/ui/button"
 import { QuantityStepper } from "@/components/shared/quantity-stepper"
 
@@ -26,7 +27,7 @@ export function CartReview({
       <div className="flex-1 overflow-y-auto px-4">
         {items.map((item) => (
           <div
-            key={item.productId}
+            key={item.lineId}
             className="flex items-center gap-3 border-b py-3 last:border-b-0"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -40,6 +41,11 @@ export function CartReview({
               <p className="text-muted-foreground text-sm">
                 {formatBRL(item.unitPriceCents)}
               </p>
+              {item.tin ? (
+                <p className="text-muted-foreground line-clamp-2 text-xs">
+                  {describeTin(item.tin.colorName, item.tin.flavors)}
+                </p>
+              ) : null}
               {item.notes ? (
                 <p className="text-muted-foreground truncate text-xs italic">
                   {item.notes}
@@ -48,14 +54,14 @@ export function CartReview({
             </div>
             <QuantityStepper
               quantity={item.quantity}
-              onChange={(quantity) => setQuantity(item.productId, quantity)}
+              onChange={(quantity) => setQuantity(item.lineId, quantity)}
             />
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
               aria-label={`Remover ${item.name}`}
-              onClick={() => removeItem(item.productId)}
+              onClick={() => removeItem(item.lineId)}
             >
               <Trash2 />
             </Button>

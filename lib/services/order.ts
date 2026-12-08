@@ -150,6 +150,8 @@ export type OrderTrackingItem = {
   quantity: number
   unit_price_cents: number
   subtotal_cents: number
+  tin_color_name?: string | null
+  tin_flavors?: { name: string; quantity: number }[] | null
 }
 
 export async function getOrderTracking(

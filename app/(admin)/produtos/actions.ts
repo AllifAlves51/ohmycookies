@@ -14,6 +14,7 @@ import {
   categorySchema,
   productSchema,
   NO_CATEGORY_VALUE,
+  type TinColorInput,
 } from "@/lib/validations/product"
 import { getStoreByOwnerId } from "@/lib/services/store"
 import {
@@ -23,6 +24,7 @@ import {
   updateProduct,
   deleteProduct,
   getProductById,
+  getTinColors,
 } from "@/lib/services/product"
 
 export type ProductActionState = {
@@ -43,8 +45,18 @@ async function requireOwnedStore(supabase: SupabaseClient) {
   return store
 }
 
+function parseTinColors(raw: FormDataEntryValue | null): unknown {
+  if (typeof raw !== "string" || !raw) return []
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return []
+  }
+}
+
 function parseProductFormData(formData: FormData) {
   const categoryIdRaw = formData.get("categoryId")
+  const isTin = formData.get("isTin") === "on"
 
   return productSchema.safeParse({
     name: formData.get("name"),
@@ -54,9 +66,77 @@ function parseProductFormData(formData: FormData) {
     promoPrice: formData.get("promoPrice") ?? "",
     featured: formData.get("featured") === "on",
     active: formData.get("active") === "on",
-    stockControlEnabled: formData.get("stockControlEnabled") === "on",
+    // A tin's stock lives on its colors.
+    stockControlEnabled: !isTin && formData.get("stockControlEnabled") === "on",
     stockQuantity: formData.get("stockQuantity") ?? "",
+    isTin,
+    tinFlavorCount: formData.get("tinFlavorCount") ?? "",
+    tinColors: isTin ? parseTinColors(formData.get("tinColors")) : [],
+    availableInTin: !isTin && formData.get("availableInTin") === "on",
   })
+}
+
+function tinFields(data: {
+  isTin: boolean
+  tinFlavorCount: string
+  availableInTin: boolean
+}) {
+  return {
+    tin_flavor_count: data.isTin ? Number(data.tinFlavorCount) : null,
+    available_in_tin: data.availableInTin,
+  }
+}
+
+/** Makes the product's tin colors match the form: updates the ones kept,
+ * inserts the new ones and deletes the ones removed (past orders keep the
+ * color name they were stamped with). */
+async function syncTinColors(
+  supabase: SupabaseClient,
+  storeId: string,
+  productId: string,
+  colors: TinColorInput[],
+) {
+  const { data: existing, error: readError } = await supabase
+    .from("product_tin_colors")
+    .select("id")
+    .eq("product_id", productId)
+  if (readError) return "Não foi possível salvar as cores da lata"
+
+  const keep = new Set(colors.flatMap((c) => (c.id ? [c.id] : [])))
+  const removed = (existing ?? [])
+    .map((row) => row.id as string)
+    .filter((id) => !keep.has(id))
+
+  if (removed.length > 0) {
+    const { error } = await supabase
+      .from("product_tin_colors")
+      .delete()
+      .in("id", removed)
+    if (error) return "Não foi possível remover as cores da lata"
+  }
+
+  const rows = colors.map((color, position) => ({
+    store_id: storeId,
+    product_id: productId,
+    name: color.name,
+    hex: color.hex.toLowerCase(),
+    active: color.active,
+    stock_quantity: color.stock === "" ? null : Number(color.stock),
+    position,
+  }))
+
+  for (const [index, color] of colors.entries()) {
+    const { error } = color.id
+      ? await supabase
+          .from("product_tin_colors")
+          .update(rows[index])
+          .eq("id", color.id)
+          .eq("product_id", productId)
+      : await supabase.from("product_tin_colors").insert(rows[index])
+    if (error) return "Não foi possível salvar as cores da lata"
+  }
+
+  return null
 }
 
 async function uploadProductImage(
@@ -173,11 +253,25 @@ export async function createProductAction(
     stock_quantity: parsed.data.stockControlEnabled
       ? Number(parsed.data.stockQuantity)
       : null,
+    ...tinFields(parsed.data),
     position: 0,
   })
 
   if (error || !product) {
     return { error: "Não foi possível criar o produto" }
+  }
+
+  if (parsed.data.isTin) {
+    const tinError = await syncTinColors(
+      supabase,
+      store.id,
+      product.id,
+      parsed.data.tinColors,
+    )
+    if (tinError) {
+      revalidatePath("/produtos")
+      return { error: `Produto criado, mas: ${tinError}` }
+    }
   }
 
   const file = formData.get("image")
@@ -261,10 +355,24 @@ export async function updateProductAction(
     stock_quantity: parsed.data.stockControlEnabled
       ? Number(parsed.data.stockQuantity)
       : null,
+    ...tinFields(parsed.data),
   })
 
   if (error) {
     return { error: "Não foi possível salvar o produto" }
+  }
+
+  if (parsed.data.isTin) {
+    const tinError = await syncTinColors(
+      supabase,
+      store.id,
+      productId,
+      parsed.data.tinColors,
+    )
+    if (tinError) {
+      revalidatePath("/produtos")
+      return { error: tinError }
+    }
   }
 
   revalidatePath("/produtos")
@@ -318,7 +426,7 @@ export async function duplicateProductAction(productId: string) {
     return
   }
 
-  await createProduct(supabase, store.id, {
+  const { data: copy } = await createProduct(supabase, store.id, {
     category_id: original.category_id,
     name: `${original.name} (cópia)`,
     description: original.description,
@@ -329,8 +437,32 @@ export async function duplicateProductAction(productId: string) {
     active: false,
     stock_control_enabled: original.stock_control_enabled,
     stock_quantity: original.stock_quantity,
+    ...(original.tin_flavor_count != null
+      ? { tin_flavor_count: original.tin_flavor_count }
+      : {}),
+    ...(original.available_in_tin ? { available_in_tin: true } : {}),
     position: original.position,
   })
+
+  if (copy && original.tin_flavor_count != null) {
+    const { data: colors } = await getTinColors(supabase, store.id)
+    const ofOriginal = (colors ?? []).filter(
+      (c) => c.product_id === original.id,
+    )
+    if (ofOriginal.length > 0) {
+      await supabase.from("product_tin_colors").insert(
+        ofOriginal.map((c) => ({
+          store_id: store.id,
+          product_id: copy.id,
+          name: c.name,
+          hex: c.hex,
+          active: c.active,
+          stock_quantity: c.stock_quantity,
+          position: c.position,
+        })),
+      )
+    }
+  }
 
   revalidatePath("/produtos")
 }

@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
 import { getStoreByOwnerId } from "@/lib/services/store"
-import { getCategories, getProducts } from "@/lib/services/product"
+import { getCategories, getProductsWithTins } from "@/lib/services/product"
 import { Button } from "@/components/ui/button"
 import { CategoryManager } from "@/components/admin/products/category-manager"
 import { ProductFormDialog } from "@/components/admin/products/product-form-dialog"
@@ -33,7 +33,7 @@ export default async function ProdutosPage() {
 
   const [{ data: categories }, { data: products }] = await Promise.all([
     getCategories(supabase, store.id),
-    getProducts(supabase, store.id),
+    getProductsWithTins(supabase, store.id),
   ])
 
   const allCategories = categories ?? []

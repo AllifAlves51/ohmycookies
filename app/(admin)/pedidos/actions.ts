@@ -11,9 +11,11 @@ import {
 } from "@/lib/services/order"
 import { notifyStatusChange, type NotifyResult } from "@/lib/whatsapp-bot"
 import type { AddressInput } from "@/lib/validations/store"
+import { describeTin, type StampedTinFlavor } from "@/lib/tin"
 import {
   checkOrderItems,
   itemsInsertErrorMessage,
+  tinInsertFields,
 } from "@/lib/services/order-items-check"
 import {
   estimateDeliveryFeeAction,
@@ -150,6 +152,7 @@ export async function createManualOrderAction(
       order_id: orderId,
       product_id: item.productId,
       quantity: item.quantity,
+      ...tinInsertFields(item),
     })),
   )
 
@@ -295,6 +298,8 @@ export type OrderDetailItem = {
   unitPriceCents: number
   subtotalCents: number
   imageUrl: string | null
+  /** Tin color + flavors ("Lata Rosa · 2x Nutella"), "" for other items. */
+  tinDescription: string
 }
 
 export type OrderDetail = {
@@ -329,10 +334,10 @@ export async function getOrderDetailAction(
     await Promise.all([
       supabase
         .from("order_items")
-        .select(
-          "id, product_id, product_name, quantity, unit_price_cents, subtotal_cents, products(image_url)",
-        )
-        .eq("order_id", orderId),
+        // "*" so the tin columns come along once that migration ran.
+        .select("*, products(image_url)")
+        .eq("order_id", orderId)
+        .order("created_at", { ascending: true }),
       supabase
         .from("payments")
         .select("status")
@@ -359,6 +364,10 @@ export async function getOrderDetailAction(
         unitPriceCents: row.unit_price_cents,
         subtotalCents: row.subtotal_cents,
         imageUrl: image?.image_url ?? null,
+        tinDescription: describeTin(
+          row.tin_color_name as string | null | undefined,
+          row.tin_flavors as StampedTinFlavor[] | null | undefined,
+        ),
       }
     }),
     paymentStatus:
@@ -452,7 +461,14 @@ export async function deleteOrderAction(orderId: string) {
 }
 
 export type EditOrderInput = {
-  items: { id: string | null; productId: string | null; quantity: number }[]
+  items: {
+    id: string | null
+    productId: string | null
+    quantity: number
+    /** New tin lines only. */
+    tinColorId?: string
+    tinFlavors?: { productId: string; quantity: number }[]
+  }[]
   paymentMethod: PaymentPreference
   fulfillmentType: "delivery" | "pickup"
   /** Required for deliveries; ignored for pickup. */
@@ -621,6 +637,9 @@ export async function updateOrderAction(
       id: item.id,
       product_id: item.productId,
       quantity: item.quantity,
+      ...(item.id
+        ? {}
+        : tinInsertFields({ ...item, productId: item.productId! })),
     })),
     p_payment: input.paymentMethod,
     p_address: input.address,
@@ -636,9 +655,13 @@ export async function updateOrderAction(
     return {
       error: error.message.startsWith("Estoque insuficiente")
         ? error.message
-        : error.message.includes("Produto inválido")
-          ? "Um dos produtos adicionados não está disponível."
-          : "Não foi possível salvar as alterações. Tente novamente.",
+        : /^(Escolha uma cor|Escolha os sabores|A lata precisa|Um dos sabores)/.test(
+              error.message,
+            )
+          ? error.message
+          : error.message.includes("Produto inválido")
+            ? "Um dos produtos adicionados não está disponível."
+            : "Não foi possível salvar as alterações. Tente novamente.",
     }
   }
 
