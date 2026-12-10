@@ -8,6 +8,9 @@ export type TinFlavorChoiceOption = {
   productId: string
   name: string
   imageUrl: string | null
+  /** Loose-cookie stock this flavor draws from; null/undefined = not
+   * controlled. */
+  stock?: number | null
 }
 
 export type TinSelection = {
@@ -148,12 +151,16 @@ export function TinPicker({
           <div className="divide-y rounded-xl border">
             {flavors.map((flavor) => {
               const count = value.counts[flavor.productId] ?? 0
+              const left = flavor.stock ?? null
+              const soldOut = left !== null && left <= 0
+              const atStock = left !== null && count >= left
               return (
                 <div
                   key={flavor.productId}
                   className={cn(
                     "flex items-center gap-3 px-3 py-2",
                     count > 0 && "bg-primary/5",
+                    soldOut && count === 0 && "opacity-45",
                   )}
                 >
                   {compact ? null : (
@@ -165,7 +172,18 @@ export function TinPicker({
                       className="bg-muted size-9 shrink-0 rounded-lg object-cover"
                     />
                   )}
-                  <span className="min-w-0 flex-1 text-sm">{flavor.name}</span>
+                  <span className="min-w-0 flex-1 text-sm">
+                    {flavor.name}
+                    {soldOut ? (
+                      <span className="text-muted-foreground block text-xs">
+                        esgotado
+                      </span>
+                    ) : atStock && count > 0 ? (
+                      <span className="text-muted-foreground block text-xs">
+                        últimas unidades
+                      </span>
+                    ) : null}
+                  </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -182,7 +200,7 @@ export function TinPicker({
                     <button
                       type="button"
                       aria-label={`Colocar ${flavor.name}`}
-                      disabled={full}
+                      disabled={full || atStock}
                       onClick={() => setCount(flavor.productId, count + 1)}
                       className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-full disabled:opacity-30"
                     >

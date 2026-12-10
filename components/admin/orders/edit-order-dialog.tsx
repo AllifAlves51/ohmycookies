@@ -9,7 +9,12 @@ import {
 } from "@/app/(admin)/pedidos/actions"
 import type { OrderWithCustomer, PaymentPreference } from "@/lib/services/order"
 import type { ProductWithTins } from "@/lib/services/product"
-import { describeTin, isTinProduct, type TinChoice } from "@/lib/tin"
+import {
+  describeTin,
+  isTinProduct,
+  tinFlavorOptions,
+  type TinChoice,
+} from "@/lib/tin"
 import {
   EMPTY_TIN_SELECTION,
   TinPicker,
@@ -122,9 +127,7 @@ export function EditOrderDialog({
     (z) => z.active || z.id === order.delivery_zone_id,
   )
   const activeProducts = products.filter((p) => p.active)
-  const tinFlavors = activeProducts
-    .filter((p) => p.available_in_tin && !isTinProduct(p))
-    .map((p) => ({ productId: p.id, name: p.name, imageUrl: p.image_url }))
+  const tinFlavors = tinFlavorOptions(activeProducts)
   const selectedToAdd = activeProducts.find((p) => p.id === productToAdd)
   const tinChoiceToAdd =
     selectedToAdd && isTinProduct(selectedToAdd)

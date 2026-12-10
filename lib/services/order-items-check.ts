@@ -68,11 +68,30 @@ export async function checkOrderItems(
     }
   }
 
-  for (const [id, quantity] of wanted) {
+  const tinCheck = await checkTins(supabase, items, byId)
+  if (tinCheck) return tinCheck
+
+  // Cookie stock: loose cookies plus the flavors inside tins, which come
+  // from the same stock.
+  const inTins = new Map<string, number>()
+  for (const item of items) {
+    if ((byId.get(item.productId)?.tin_flavor_count ?? 0) <= 0) continue
+    for (const flavor of item.tinFlavors ?? []) {
+      inTins.set(
+        flavor.productId,
+        (inTins.get(flavor.productId) ?? 0) + flavor.quantity * item.quantity,
+      )
+    }
+  }
+
+  for (const id of new Set([...wanted.keys(), ...inTins.keys()])) {
     const product = byId.get(id)!
     if (!product.stock_control_enabled) continue
+    const loose = wanted.get(id) ?? 0
+    const tinned = inTins.get(id) ?? 0
     const left = product.stock_quantity ?? 0
-    if (left < quantity) {
+    if (left >= loose + tinned) continue
+    if (tinned === 0) {
       return {
         ok: false,
         error:
@@ -82,10 +101,15 @@ export async function checkOrderItems(
         unavailableProductIds: left === 0 ? [id] : [],
       }
     }
+    return {
+      ok: false,
+      error:
+        left === 0
+          ? `O sabor ${product.name} esgotou. Remova a lata com esse sabor e monte de novo.`
+          : `Só temos ${left} cookie(s) de ${product.name} e o carrinho precisa de ${loose + tinned}, contando os das latas. Ajuste o carrinho para continuar.`,
+      unavailableProductIds: [],
+    }
   }
-
-  const tinCheck = await checkTins(supabase, items, byId)
-  if (tinCheck) return tinCheck
 
   return { ok: true }
 }

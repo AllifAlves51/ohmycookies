@@ -6,7 +6,12 @@ import { toast } from "sonner"
 import type { Product } from "@/lib/services/product"
 import { useCart } from "@/components/public-menu/cart-context"
 import { formatBRL } from "@/lib/utils/money"
-import { isProductSoldOut, isTinProduct, type TinColor } from "@/lib/tin"
+import {
+  isProductSoldOut,
+  isTinProduct,
+  maxTinsForFlavors,
+  type TinColor,
+} from "@/lib/tin"
 import {
   EMPTY_TIN_SELECTION,
   TinPicker,
@@ -43,13 +48,25 @@ export function ProductDetailSheet({
   const flavorsLeft = flavorCount - tinSelectionTotal(tinSelection)
 
   // Most this line can take: the product's own stock and, for a tin, the
-  // chosen color's.
+  // chosen color's...
   const colorStock =
     tinColors.find((c) => c.id === tinSelection.colorId)?.stock_quantity ?? null
   const productStock = product.stock_control_enabled
     ? (product.stock_quantity ?? 0)
     : null
-  const maxQuantity = [colorStock, productStock].reduce<number | null>(
+  // ...and the cookie stock of the flavors picked so far.
+  const flavorStock = isTin
+    ? maxTinsForFlavors(
+        Object.entries(tinSelection.counts).map(([productId, quantity]) => ({
+          productId,
+          quantity,
+        })),
+        tinFlavors,
+      )
+    : null
+  const maxQuantity = [colorStock, productStock, flavorStock].reduce<
+    number | null
+  >(
     (max, n) => (n === null ? max : max === null ? n : Math.min(max, n)),
     null,
   )

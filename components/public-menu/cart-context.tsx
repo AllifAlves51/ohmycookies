@@ -21,6 +21,8 @@ export type TinFlavorOption = {
   productId: string
   name: string
   imageUrl: string | null
+  /** Loose-cookie stock; null = not controlled. */
+  stock: number | null
 }
 
 type CartContextValue = {
@@ -84,10 +86,15 @@ function reconcile(saved: CartItem[], catalog: CartCatalog | undefined) {
       if (!item.tin || !current.tinColors) return []
       const colorMax = current.tinColors[item.tin.colorId]
       if (colorMax === undefined || colorMax === 0) return []
-      const flavorsOk = item.tin.flavors.every(
-        (f) => catalog[f.productId]?.availableInTin,
-      )
-      if (!flavorsOk) return []
+      // Each tin takes its flavors from the cookie stock.
+      for (const flavor of item.tin.flavors) {
+        const cookie = catalog[flavor.productId]
+        if (!cookie?.availableInTin || cookie.max === 0) return []
+        if (cookie.max !== null) {
+          max = minMax(max, Math.floor(cookie.max / flavor.quantity))
+        }
+      }
+      if (max === 0) return []
       max = minMax(max, colorMax)
     }
     return [

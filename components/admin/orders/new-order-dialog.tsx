@@ -17,7 +17,7 @@ import {
   lookupCustomerAction,
 } from "@/app/(admin)/pedidos/actions"
 import type { ProductWithTins } from "@/lib/services/product"
-import { isTinProduct } from "@/lib/tin"
+import { isTinProduct, tinFlavorOptions } from "@/lib/tin"
 import {
   EMPTY_TIN_SELECTION,
   TinPicker,
@@ -128,9 +128,7 @@ export function NewOrderDialog({
   const [notes, setNotes] = useState("")
 
   const activeProducts = products.filter((p) => p.active)
-  const tinFlavors = activeProducts
-    .filter((p) => p.available_in_tin && !isTinProduct(p))
-    .map((p) => ({ productId: p.id, name: p.name, imageUrl: p.image_url }))
+  const tinFlavors = tinFlavorOptions(activeProducts)
   const activeZones = deliveryZones.filter((z) => z.active)
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),

@@ -90,6 +90,57 @@ export function tinLineKey(productId: string, tin?: TinChoice | null) {
   return `${productId}|${tin.colorId}|${flavors}`
 }
 
+/** A cookie that can go inside a tin, with the loose-cookie stock it
+ * draws from (null = stock not controlled). */
+export type TinFlavorStockOption = {
+  productId: string
+  name: string
+  imageUrl: string | null
+  stock: number | null
+}
+
+/** The cookies offered as tin flavors: active, allowed in tins, not tins
+ * themselves. Sold-out ones stay listed so the picker can show them as
+ * "esgotado". */
+export function tinFlavorOptions(
+  products: {
+    id: string
+    name: string
+    image_url: string | null
+    active: boolean
+    stock_control_enabled: boolean
+    stock_quantity: number | null
+    tin_flavor_count?: number | null
+    available_in_tin?: boolean
+  }[],
+): TinFlavorStockOption[] {
+  return products
+    .filter((p) => p.active && p.available_in_tin && !isTinProduct(p))
+    .map((p) => ({
+      productId: p.id,
+      name: p.name,
+      imageUrl: p.image_url,
+      stock: p.stock_control_enabled ? (p.stock_quantity ?? 0) : null,
+    }))
+}
+
+/** How many tins with these flavors the cookie stock covers (null = no
+ * limit). Each tin takes its flavors' quantities from the cookie stock. */
+export function maxTinsForFlavors(
+  chosen: { productId: string; quantity: number }[],
+  options: { productId: string; stock?: number | null }[],
+): number | null {
+  let max: number | null = null
+  for (const flavor of chosen) {
+    if (flavor.quantity <= 0) continue
+    const stock = options.find((o) => o.productId === flavor.productId)?.stock
+    if (stock === null || stock === undefined) continue
+    const tins = Math.floor(stock / flavor.quantity)
+    max = max === null ? tins : Math.min(max, tins)
+  }
+  return max
+}
+
 /** Shape sent to the database for a new tin order item. */
 export function tinItemPayload(tin: TinChoice | null | undefined) {
   if (!tin) return {}

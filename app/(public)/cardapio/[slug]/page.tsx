@@ -8,7 +8,7 @@ import {
   type Store,
 } from "@/lib/services/store"
 import { getCategories, getProductsWithTins } from "@/lib/services/product"
-import { isTinProduct } from "@/lib/tin"
+import { isTinProduct, tinFlavorOptions } from "@/lib/tin"
 import { getDeliveryZones } from "@/lib/services/delivery"
 import { isStoreOpenNow } from "@/lib/utils/opening-hours"
 import { StoreHeader } from "@/components/public-menu/store-header"
@@ -191,11 +191,9 @@ export default async function CardapioPage({
       },
     ]),
   )
-  // Cookies that can go inside a tin. A sold-out cookie stays available as
-  // a tin flavor: its stock counts loose cookies, not tin dough.
-  const tinFlavors = activeProducts
-    .filter((p) => p.available_in_tin && !isTinProduct(p))
-    .map((p) => ({ productId: p.id, name: p.name, imageUrl: p.image_url }))
+  // Cookies that can go inside a tin; a tin takes them from the same
+  // stock as loose cookies, so sold-out ones show as "esgotado".
+  const tinFlavors = tinFlavorOptions(activeProducts)
   // A tin without flavors to pick can't be ordered.
   const menuProducts = activeProducts.filter(
     (p) =>
